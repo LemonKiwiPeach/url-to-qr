@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>URL → QRコード — single file</title>
+  <style>
+    :root{--bg:#0b0e11;--panel:#0f141a;--muted:#7a8a99;--text:#eaf1f7;--accent:#22c55e;--border:#1f2937}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,'Hiragino Sans',Meiryo,sans-serif;background:var(--bg);color:var(--text)}
+    header{display:flex;gap:.6rem;align-items:center;padding:.8rem 1rem;border-bottom:1px solid var(--border);background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(0,0,0,.08))}
+    header h1{margin:0;font-size:1rem;font-weight:800}
+    main{max-width:760px;margin:0 auto;padding:1rem;display:grid;gap:1rem}
+    .row{display:grid;grid-template-columns:1fr auto auto;gap:.5rem}
+    input,select,button{appearance:none;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:.5rem;padding:.55rem .7rem;font:inherit}
+    button{cursor:pointer;background:var(--accent);color:#052017;border-color:transparent;font-weight:800}
+    button.secondary{background:#0d1117;color:var(--text)}
+    .panel{display:grid;place-items:center;border:1px solid var(--border);border-radius:.8rem;background:#fff;padding:1rem}
+    #canvas{background:#fff;border-radius:.5rem}
+    .muted{color:var(--muted)}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>URL → QRコード</h1>
+  </header>
+  <main>
+    <div class="row">
+      <input id="url" placeholder="https://example.com" value="https://example.com"/>
+      <select id="size"><option>128</option><option selected>256</option><option>384</option><option>512</option></select>
+      <select id="ecc"><option>L</option><option>M</option><option selected>Q</option><option>H</option></select>
+    </div>
+    <div style="display:flex;gap:.6rem;align-items:center">
+      <button id="save">PNG保存</button>
+      <button id="copy" class="secondary">URLをコピー</button>
+      <span id="msg" class="muted"></span>
+    </div>
+    <div class="panel">
+      <canvas id="canvas" width="256" height="256" aria-label="生成されたQRコード"></canvas>
+    </div>
+    <div class="muted">入力を変更すると自動でQRが更新されます。誤り訂正（ECC）は L/M/Q/H の順に強くなります。</div>
+  </main>
+
+  <!-- Load QR library from two CDNs (fallback). Guard in code if not loaded. -->
+  <script src="https://unpkg.com/qrcode@1.5.1/build/qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js" defer></script>
+  <script>
+    ;(() => {
+      const els={ url: document.getElementById('url'), size: document.getElementById('size'), ecc: document.getElementById('ecc'), save: document.getElementById('save'), copy: document.getElementById('copy'), msg: document.getElementById('msg'), canvas: document.getElementById('canvas') }
+      let timer
+      function render(){
+        if(typeof QRCode === 'undefined'){
+          els.msg.textContent = 'QRライブラリの読み込みに失敗しました。ネットワーク/拡張機能/CSPをご確認ください。';
+          return
+        }
+        const s=parseInt(els.size.value,10)||256
+        els.canvas.width=s; els.canvas.height=s
+        const text=(els.url.value||'').trim()
+        const opts={ errorCorrectionLevel: (els.ecc.value||'Q'), margin:2, color:{dark:'#000000', light:'#FFFFFF'} }
+        QRCode.toCanvas(els.canvas, text || ' ', opts, err => { if(err){ els.msg.textContent = '生成エラー: '+err.message } else { els.msg.textContent='' } })
+      }
+      function schedule(){ clearTimeout(timer); timer=setTimeout(render, 120) }
+      els.url.addEventListener('input', schedule)
+      els.size.addEventListener('change', render)
+      els.ecc.addEventListener('change', render)
+      els.save.addEventListener('click', ()=>{ const a=document.createElement('a'); a.href=els.canvas.toDataURL('image/png'); a.download='qr.png'; a.click() })
+      els.copy.addEventListener('click', async ()=>{ try{ await navigator.clipboard.writeText(els.url.value||''); els.msg.textContent='URLをコピーしました'; setTimeout(()=> els.msg.textContent='', 1200) }catch(e){ els.msg.textContent='コピー失敗' } })
+      // 初期ロード後に実行（deferで後読み込み）
+      if(document.readyState === 'complete' || document.readyState === 'interactive') setTimeout(render, 0); else window.addEventListener('DOMContentLoaded', render)
+    })()
+  </script>
+</body>
+</html>
